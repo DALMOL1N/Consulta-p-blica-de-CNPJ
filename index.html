@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Consulta CNPJ</title>
+    <meta name="description" content="Consulta pública de CNPJ com React e Tailwind CSS." />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  </head>
+  <body class="bg-slate-950">
+    <div id="root"></div>
+
+    <script type="text/babel">
+      const { useMemo, useState } = React;
+      const API_URL = "https://publica.cnpj.ws/cnpj/";
+
+      function App() {
+        const [cnpj, setCnpj] = useState("");
+        const [dados, setDados] = useState(null);
+        const [jsonAberto, setJsonAberto] = useState(false);
+        const [carregando, setCarregando] = useState(false);
+        const [erro, setErro] = useState("");
+        const [copiado, setCopiado] = useState(false);
+
+        const cnpjLimpo = cnpj.replace(/\D/g, "");
+        const camposPreenchidos = useMemo(() => contarCamposPreenchidos(dados), [dados]);
+        const estabelecimento = dados?.estabelecimento;
+
+        async function consultarCnpj() {
+          setErro("");
+          setDados(null);
+          setCopiado(false);
+
+          if (cnpjLimpo.length !== 14) {
+            setErro("Informe um CNPJ válido com 14 dígitos.");
+            return;
+          }
+
+          try {
+            setCarregando(true);
+            const resposta = await fetch(`${API_URL}${cnpjLimpo}`);
+
+            if (!resposta.ok) {
+              throw new Error("CNPJ não encontrado ou API indisponível no momento.");
+            }
+
+            const json = await resposta.json();
+            setDados(json);
+          } catch (error) {
+            setErro(error.message || "Erro ao consultar CNPJ.");
+          } finally {
+            setCarregando(false);
+          }
+        }
+
+        async function copiarJson() {
+          await navigator.clipboard.writeText(JSON.stringify(dados, null, 2));
+          setCopiado(true);
+          setTimeout(() => setCopiado(false), 1800);
+        }
+
+        const resumo = {
+          "Razão social": dados?.razao_social,
+          "Nome fantasia": estabelecimento?.nome_fantasia,
+          "Situação cadastral": formatarSituacao(estabelecimento?.situacao_cadastral),
+          "Endereço": formatarEndereco(estabelecimento),
+          "Cidade/UF": formatarCidadeUf(estabelecimento),
+          "CNAE principal": formatarCnae(estabelecimento?.atividade_principal),
+          "Telefone": formatarTelefone(estabelecimento),
+          "E-mail": estabelecimento?.email,
+          "Capital social": formatarValor(dados?.capital_social, "capital_social"),
+          "Inscrições estaduais": formatarInscricoesEstaduais(estabelecimento?.inscricoes_estaduais),
+        };
+
+        return (
+          <main className="min-h-screen bg-[radial-gradient(circle_at_top_left,#164e63,transparent_35%),#020617] text-slate-100">
+            <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+              <header className="mb-8 rounded-3xl border border-white/10 bg-white/5 p-6 shadow-2xl backdrop-blur">
+                <div className="mb-6">
+                  <p className="text-sm font-semibold uppercase tracking-[0.25em] text-cyan-300">
+                    Consulta pública de CNPJ
+                  </p>
+                  <h1 className="mt-3 text-3xl font-black tracking-tight sm:text-5xl">
+                    Consulte empresas de forma rápida e organizada
+                  </h1>
+                  <p className="mt-4 max-w-3xl text-base leading-7 text-slate-300">
+                    Digite um CNPJ para visualizar um resumo profissional, JSON bruto, contador de campos preenchidos e todos os dados retornados pela API.
+                  </p>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+                  <input
+                    value={cnpj}
+                    onChange={(event) => setCnpj(formatarCnpj(event.target.value))}
+                    onKeyDown={(event) => event.key === "Enter" && consultarCnpj()}
+                    maxLength="18"
+                    placeholder="00.000.000/0000-00"
+                    className="h-14 rounded-2xl border border-white/10 bg-slate-950/80 px-4 text-lg text-white outline-none ring-cyan-400/30 transition placeholder:text-slate-500 focus:ring-4"
+                  />
+
+                  <button
+                    onClick={consultarCnpj}
+                    disabled={carregando}
+                    className="h-14 rounded-2xl bg-cyan-400 px-8 font-black text-slate-950 transition hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {carregando ? "Consultando..." : "Consultar"}
+                  </button>
+                </div>
+
+                {erro && <MensagemErro mensagem={erro} />}
+              </header>
+
+              {carregando && <Carregamento />}
+
+              {dados && !carregando && (
+                <div className="space-y-8">
+                  <section className="grid gap-4 md:grid-cols-3">
+                    <Indicador titulo="CNPJ consultado" valor={formatarCnpj(cnpjLimpo)} />
+                    <Indicador titulo="Campos preenchidos" valor={camposPreenchidos} />
+                    <Indicador titulo="Situação" valor={formatarSituacao(estabelecimento?.situacao_cadastral)} />
+                  </section>
+
+                  <section className="rounded-3xl border border-white/10 bg-white/5 p-6 shadow-xl">
+                    <h2 className="mb-5 text-2xl font-black">Resumo da empresa</h2>
+                    <div className="grid gap-4 md:grid-cols-2">
+                      {Object.entries(resumo).map(([titulo, valor]) => (
+                        <CartaoInfo key={titulo} titulo={titulo} valor={valor} />
+                      ))}
+                    </div>
+                  </section>
+
+                  <section className="rounded-3xl border border-white/10 bg-white/5 p-6 shadow-xl">
+                    <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <h2 className="text-2xl font-black">Todos os dados retornados</h2>
+                        <p className="mt-1 text-sm text-slate-400">
+                          Esta seção renderiza automaticamente objetos, listas e listas de objetos.
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          onClick={() => setJsonAberto(!jsonAberto)}
+                          className="rounded-xl border border-white/10 px-4 py-2 text-sm font-bold hover:bg-white/10"
+                        >
+                          {jsonAberto ? "Ver em cards" : "Ver JSON bruto"}
+                        </button>
+
+                        <button
+                          onClick={copiarJson}
+                          className="rounded-xl bg-white px-4 py-2 text-sm font-black text-slate-950 hover:bg-slate-200"
+                        >
+                          {copiado ? "Copiado!" : "Copiar JSON"}
+                        </button>
+                      </div>
+                    </div>
+
+                    {jsonAberto ? (
+                      <pre className="max-h-[650px] overflow-auto rounded-2xl bg-slate-950 p-4 text-sm leading-6 text-slate-300">
+                        {JSON.stringify(dados, null, 2)}
+                      </pre>
+                    ) : (
+                      <RenderizadorDinamico dados={dados} />
+                    )}
+                  </section>
+                </div>
+              )}
+            </section>
+          </main>
+        );
+      }
+
+      function CartaoInfo({ titulo, valor }) {
+        return (
+          <article className="rounded-2xl border border-white/10 bg-slate-950/60 p-4">
+            <p className="text-sm font-semibold text-slate-400">{titulo}</p>
+            <p className="mt-2 break-words text-lg font-bold text-white">{valor || "—"}</p>
+          </article>
+        );
+      }
+
+      function Indicador({ titulo, valor }) {
+        return (
+          <article className="rounded-3xl border border-white/10 bg-gradient-to-br from-white/10 to-white/5 p-5 shadow-xl">
+            <p className="text-sm font-semibold text-slate-400">{titulo}</p>
+            <p className="mt-2 break-words text-2xl font-black text-white">{valor || "—"}</p>
+          </article>
+        );
+      }
+
+      function MensagemErro({ mensagem }) {
+        return (
+          <div className="mt-4 rounded-2xl border border-red-400/30 bg-red-500/10 p-4 font-semibold text-red-200">
+            {mensagem}
+          </div>
+        );
+      }
+
+      function Carregamento() {
+        return (
+          <section className="rounded-3xl border border-white/10 bg-white/5 p-6">
+            <div className="h-7 w-56 animate-pulse rounded bg-white/10" />
+            <div className="mt-6 grid gap-4 md:grid-cols-2">
+              {Array.from({ length: 8 }).map((_, index) => (
+                <div key={index} className="h-24 animate-pulse rounded-2xl bg-white/10" />
+              ))}
+            </div>
+          </section>
+        );
+      }
+
+      function RenderizadorDinamico({ dados, nivel = 0, chaveCampo = "" }) {
+        if (dados === null || dados === undefined || dados === "") {
+          return <span className="text-slate-500">—</span>;
+        }
+
+        if (typeof dados !== "object") {
+          return <span className="break-words text-slate-100">{formatarValor(dados, chaveCampo)}</span>;
+        }
+
+        if (Array.isArray(dados)) {
+          if (dados.length === 0) return <span className="text-slate-500">Lista vazia</span>;
+
+          return (
+            <div className="space-y-3">
+              {dados.map((item, index) => (
+                <div key={index} className="rounded-2xl border border-white/10 bg-slate-950/70 p-4">
+                  <p className="mb-3 text-sm font-black text-cyan-300">Item {index + 1}</p>
+                  <RenderizadorDinamico dados={item} nivel={nivel + 1} chaveCampo={chaveCampo} />
+                </div>
+              ))}
+            </div>
+          );
+        }
+
+        return (
+          <div className={`grid gap-3 ${nivel === 0 ? "lg:grid-cols-2" : ""}`}>
+            {Object.entries(dados).map(([chave, valor]) => (
+              <div key={chave} className="rounded-2xl border border-white/10 bg-slate-900/70 p-4">
+                <p className="mb-2 text-sm font-black text-slate-300">{humanizar(chave)}</p>
+                <RenderizadorDinamico dados={valor} nivel={nivel + 1} chaveCampo={chave} />
+              </div>
+            ))}
+          </div>
+        );
+      }
+
+      function formatarCnpj(valor) {
+        const digitos = String(valor).replace(/\D/g, "").slice(0, 14);
+        return digitos
+          .replace(/^(\d{2})(\d)/, "$1.$2")
+          .replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3")
+          .replace(/\.(\d{3})(\d)/, ".$1/$2")
+          .replace(/(\d{4})(\d)/, "$1-$2");
+      }
+
+      function formatarCep(valor) {
+        const digitos = String(valor).replace(/\D/g, "");
+        if (digitos.length !== 8) return valor;
+        return digitos.replace(/^(\d{5})(\d{3})$/, "$1-$2");
+      }
+
+      function formatarTelefone(estabelecimento) {
+        if (!estabelecimento) return null;
+        const telefones = [
+          [estabelecimento.ddd1, estabelecimento.telefone1],
+          [estabelecimento.ddd2, estabelecimento.telefone2],
+        ]
+          .filter(([ddd, telefone]) => ddd && telefone)
+          .map(([ddd, telefone]) => `(${ddd}) ${telefone}`);
+        return telefones.join(" / ");
+      }
+
+      function formatarEndereco(estabelecimento) {
+        if (!estabelecimento) return null;
+        return [
+          estabelecimento.tipo_logradouro,
+          estabelecimento.logradouro,
+          estabelecimento.numero,
+          estabelecimento.complemento,
+          estabelecimento.bairro,
+          formatarCep(estabelecimento.cep),
+        ].filter(Boolean).join(", ");
+      }
+
+      function formatarCidadeUf(estabelecimento) {
+        const cidade = estabelecimento?.cidade?.nome;
+        const uf = estabelecimento?.estado?.sigla;
+        if (!cidade && !uf) return null;
+        return `${cidade || "—"}/${uf || "—"}`;
+      }
+
+      function formatarCnae(cnae) {
+        if (!cnae) return null;
+        return `${cnae.id || ""} - ${cnae.descricao || ""}`;
+      }
+
+      function formatarSituacao(situacao) {
+        if (!situacao) return null;
+        return humanizar(String(situacao));
+      }
+
+      function formatarInscricoesEstaduais(lista) {
+        if (!Array.isArray(lista) || lista.length === 0) return null;
+        return lista
+          .map((item) => {
+            const estado = item.estado?.sigla ? `/${item.estado.sigla}` : "";
+            const ativo = item.ativo === true ? "ativa" : "inativa";
+            return `${item.inscricao_estadual}${estado} (${ativo})`;
+          })
+          .join(" | ");
+      }
+
+      function formatarValor(valor, chave = "") {
+        if (valor === null || valor === undefined || valor === "") return "—";
+        if (typeof valor === "boolean") return valor ? "Sim" : "Não";
+
+        if (String(chave).toLowerCase().includes("capital_social")) {
+          return Number(valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+        }
+
+        if (typeof valor === "string") {
+          if (/^\d{14}$/.test(valor)) return formatarCnpj(valor);
+          if (/^\d{8}$/.test(valor)) return formatarCep(valor);
+          if (/^\d{4}-\d{2}-\d{2}/.test(valor)) {
+            return new Date(valor).toLocaleDateString("pt-BR");
+          }
+        }
+
+        return String(valor);
+      }
+
+      function contarCamposPreenchidos(objeto) {
+        let total = 0;
+        function percorrer(valor) {
+          if (valor === null || valor === undefined || valor === "") return;
+          if (Array.isArray(valor)) return valor.forEach(percorrer);
+          if (typeof valor === "object") return Object.values(valor).forEach(percorrer);
+          total++;
+        }
+        percorrer(objeto);
+        return total;
+      }
+
+      function humanizar(texto) {
+        return String(texto)
+          .replaceAll("_", " ")
+          .replaceAll("-", " ")
+          .replace(/\b\w/g, (letra) => letra.toUpperCase());
+      }
+
+      ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+    </script>
+  </body>
+</html>
