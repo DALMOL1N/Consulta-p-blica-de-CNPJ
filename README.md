@@ -1,6 +1,6 @@
 # Consulta CNPJ
 
-Projeto front-end em React com Tailwind CSS para consultar CNPJ usando a API pública `publica.cnpj.ws`.
+Projeto front-end em React com Tailwind CSS para consultar CNPJ usando a API pública `publica.cnpj.ws`,se você tem a api paga,voce consegue ver mais coisas na sua consulta de cnpj.
 
 ## Funcionalidades
 
@@ -28,7 +28,7 @@ Projeto front-end em React com Tailwind CSS para consultar CNPJ usando a API pú
 
 ## Como usar
 
-Este projeto foi feito para funcionar direto no navegador, sem precisar instalar dependências.
+Este projeto foi feito para funcionar direto no navegador, sem precisar instalar dependências.Sendo assim mais fácil de ultilizar.
 
 Basta abrir o arquivo:
 
